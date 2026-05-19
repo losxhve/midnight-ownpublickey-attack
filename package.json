@@ -1,0 +1,15 @@
+{
+    "name": "bounty-295-ownpublickey",
+    "version": "1.0.0",
+    "description": "Bounty #295: Why ownPublicKey() Can't Be Trusted for Access Control",
+    "scripts": {
+        "start": "npx tsx src/attack-poc.ts",
+        "compile": "echo 'Compact compilation would go here'"
+    },
+    "dependencies": {
+        "typescript": "^5.4.0",
+        "tsx": "^4.7.0",
+        "@types/node": "^20.0.0"
+    },
+    "license": "MIT"
+}

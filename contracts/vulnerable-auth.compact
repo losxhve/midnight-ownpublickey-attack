@@ -1,0 +1,78 @@
+pragma language_version >= 0.23;
+
+import CompactStandardLibrary;
+
+// =============================================================================
+// VULNERABLE AUTHENTICATION CONTRACT
+// Bounty #295: Why ownPublicKey() Can't Be Trusted for Access Control
+// =============================================================================
+//
+// DEMONSTRATION:
+// This contract uses a pattern equivalent to ownPublicKey() for access control.
+// The claimedPubKey parameter represents what ownPublicKey() would return in
+// a ZK circuit — an UNCONSTRAINED private input that the prover controls.
+//
+// VULNERABILITY SUMMARY:
+// In Zero-Knowledge circuits, ownPublicKey() compiles to an unconstrained
+// private witness. The prover can supply ANY value for it without needing
+// to prove ownership of the corresponding private key. The circuit only
+// performs a byte-wise equality check (claimedPubKey == storedAdminPubKey),
+// but NEVER verifies that the prover actually possesses the private key
+// associated with the supplied public key.
+//
+// ATTACK SCENARIO:
+// 1. Attacker observes a legitimate transaction and extracts the admin's
+//    public key (which is publicly visible on-chain).
+// 2. Attacker constructs a malicious transaction with the stolen public key
+//    as the claimedPubKey witness.
+// 3. The circuit checks: claimedPubKey == storedAdminPubKey → TRUE.
+// 4. Authentication is bypassed. The attacker gains admin privileges.
+//
+// This contract simulates a "Protected Vault" where only the contract
+// deployer (admin) should be able to withdraw funds.
+
+// ── Ledger State ──────────────────────────────────────────────────────────
+// Stores the admin's public key directly on-chain (insecure approach).
+// In a real deployment, this would be set during contract initialization.
+
+export circuit initialize(adminPubKey: Bytes<32>): Bytes<32> {
+    // disclose() makes the value visible on-chain as public ledger state.
+    // This is the "stored admin public key" that the vulnerable circuit
+    // checks against.
+    return disclose(adminPubKey);
+}
+
+// ── Vulnerable Access Control ────────────────────────────────────────────
+// The claimedPubKey parameter simulates ownPublicKey() behavior.
+// It is an UNCONSTRAINED witness — the prover can provide ANY value.
+//
+// VULNERABLE LINE:
+//   assert(claimedPubKey == storedAdminPubKey);
+//
+// This only checks byte equality, NOT ownership. The prover does not need
+// to prove they possess the private key corresponding to claimedPubKey.
+
+export circuit vulnerableWithdraw(
+    claimedPubKey: Bytes<32>,    // ← Unconstrained witness (like ownPublicKey())
+    storedAdminPubKey: Bytes<32>, // ← On-chain public key
+    amount: Uint<64>             // ← Amount to withdraw
+): Uint<64> {
+    // SECURITY FLAW: Only checks byte equality, not ownership.
+    // The prover can set claimedPubKey to any value that matches
+    // storedAdminPubKey. No proof of private key possession is required.
+    assert(claimedPubKey == storedAdminPubKey);
+
+    // If the assertion passes, the withdrawal is authorized.
+    // Since the assertion is trivially bypassable, ANYONE can withdraw.
+    return disclose(amount);
+}
+
+// ── Helper: Get Token Type ───────────────────────────────────────────────
+// Demonstrates the standard pattern using kernel.self() for token typing.
+// Note: kernel.self() is used here for token identification (which is safe),
+// NOT for access control (which would be vulnerable).
+
+export circuit getTokenType(): Bytes<32> {
+    const domain: Bytes<32> = pad(32, "vulnerable-auth:tutorial");
+    return tokenType(disclose(domain), kernel.self());
+}
